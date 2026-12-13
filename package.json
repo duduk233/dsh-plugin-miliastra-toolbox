@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-miliastra-toolbox",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "DeepSeek Harness plugin: 千星沙箱知识库（节点/指南/教程/FAQ）查询工具与技能",
   "license": "MIT",
   "private": false,
