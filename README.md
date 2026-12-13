@@ -24,8 +24,8 @@ dsh web
 
 ### 前置条件
 
-- 已安装 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)，Node 22.19+
-- Harness 版本落在支持区间内：`0.1.0-rc.6` 起、含 `0.2.x`。区间外的版本 `dsh plugin add` 会按 peer 校验判定「不兼容」并**直接拒绝安装**（可用 `dsh plugin allow-version <pkg>@<ver> --dsh-version <ver> --accept-risk` 逐版本强制放行）
+- 已安装 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（`0.1.0-rc.6`–`0.2.0` 需 Node 22.19+；`0.3.0` 起需 Node 24.22.3+ / 26.13.1+）
+- Harness 版本落在支持区间内：`0.1.0-rc.6` 起，覆盖 `0.1.x` / `0.2.x` / `0.3.x`（由 `engines.dsh` 与 `peerDependencies` 声明）。区间外的版本 `dsh plugin add` 会判定「不兼容」并**直接拒绝安装**（可用 `dsh plugin --profile <name> allow-version <pkg>@<ver> --dsh-version <ver> --accept-risk` 逐版本强制放行）
 - 能访问知识库 `https://ugc.070077.xyz`
 
 ### 方式一：装成插件（推荐）
@@ -154,7 +154,63 @@ dsh --profile headless --patch /path/to/dsh-plugin-miliastra-toolbox/cordis.yml 
 pnpm build    # tsdown：src/ → lib/index.js
 ```
 
-入口必须是构建产物 `lib/index.js`：宿主 dsh 用 Node 直接 `import` 插件包，而 Node 对 `node_modules` 下的 `.ts` 文件禁用类型剥离（`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`），所以不能把 `main` 指回 `src/index.ts`。**改动 `src/` 后请务必运行 `pnpm build` 并提交新的 `lib/index.js`**，否则发布产物与源码不一致。
+入口必须是构建产物 `lib/index.js`：宿主 dsh 用 Node 直接 `import` 插件包，而 Node 对 `node_modules` 下的 `.ts` 文件禁用类型剥离（`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`），所以不能把 `main` 指回 `src/index.ts`。**改动 `src/` 后请务必运行 `pnpm build` 并提交新的 `lib/index.js`**，否则发布产物与源码不一致。这条约定在发布链路上是硬约束：`prepublishOnly` 会自动重新构建，CI 也会校验 `lib/index.js` 与 `src/` 是否同步。
+
+### 发布到 npm
+
+包名 `dsh-plugin-miliastra-toolbox`（npmjs 上是游离包名，无 scope）。发布后可以直接装注册表版本：
+
+```sh
+dsh plugin --profile web add dsh-plugin-miliastra-toolbox
+```
+
+#### 首次发布：只能在本地做
+
+```sh
+npm login                  # 浏览器授权；账号开了 2FA 会走一次性验证码
+npm publish --access public
+```
+
+`prepublishOnly` 会自动跑 `pnpm build`，不必先手动构建；仍建议先看一眼打包内容：
+
+```sh
+npm publish --dry-run --access public   # 当前为 11 个文件、约 17 kB
+```
+
+#### 后续发布：本地或 CI 均可
+
+先把 `package.json` 的 `version` 提上去，再二选一。
+
+**方式一 · 本地直接发**（最快）：
+
+```sh
+npm version patch        # 或 minor / major；会改版本号并自动 commit + tag
+git push && git push --tags
+npm publish --access public
+```
+
+**方式二 · 推 tag 让 CI 发（OIDC）**：打完 tag 推上去即可，其余交给 `.github/workflows/publish-npm.yml`：
+
+```sh
+npm version patch
+git push && git push --tags
+```
+
+工作流在 tag 推送时触发，发布前做三道校验：tag 版本与 `package.json` 一致 → `pnpm build` 成功 → `lib/index.js` 与 `src/` 同步（第三道专治「改了源码忘提交构建产物」）。鉴权采用 **npm Trusted Publishing（OIDC，无需 `NPM_TOKEN` 密钥）**：
+
+- 在 npmjs 包页面的 **Settings → Trusted Publisher → GitHub Actions** 中填写：
+  - Organization or user：`duduk233`
+  - Repository：`dsh-plugin-miliastra-toolbox`
+  - Workflow filename：`publish-npm.yml`
+  - Environment name：留空（与工作流保持一致）
+- 配置完成后，工作流会通过 OIDC 自动换取临时凭证并带 `--provenance` 签名发布（预发布版本如 `0.2.0-rc.1` 会自动发布到 `next` dist-tag）。
+
+也可在 Actions 页手动触发该工作流：默认只做 dry-run 打包校验，把 `dry_run` 关掉才会真正发布。
+
+两点注意：
+
+- 本仓库有未跟踪的本地目录（如 `.workbuddy/`）时，**`pnpm publish` 的 git 检查会拦住你**（它要求工作区干净且不在 detached HEAD）；`npm publish` 没有这道检查。CI 里用 `pnpm publish` 同样需要 `--no-git-checks`。
+- 发布前确认 `engines.dsh` 与 `peerDependencies` 的支持区间是最新的——Harness 装不装这个包，由这套声明决定（0.2.1+ 优先读 `engines.dsh`，旧版回退读 `@deepseek-ai/dsh-*` peers；见上文「前置条件」）。
 
 ### 文件结构
 
@@ -171,6 +227,8 @@ dsh-plugin-miliastra-toolbox/
 ├── tsdown.config.ts  tsdown 打包配置：src/ → lib/index.js（单文件 ESM，依赖保持 external）
 ├── lib/index.js      build 产物（已提交仓库，git/本地安装无需构建即可加载）
 ├── package.json      包清单：dsh.bundle 声明、registry 依赖、入口指向 lib/index.js
+├── .github/workflows/publish-npm.yml  发布工作流：推 tag 触发，OIDC Trusted Publishing 发版与构建产物校验
+├── LICENSE           MIT
 ├── pnpm-lock.yaml    依赖锁定，保证可复现安装
 ├── pnpm-workspace.yaml  发布年龄豁免（minimumReleaseAgeExclude）
 └── .gitignore        排除 node_modules 等
@@ -181,7 +239,7 @@ dsh-plugin-miliastra-toolbox/
 - 工具名未加前缀，与上游 SKILL.md 保持一致；与其他插件重名时需要改名并同步两个技能正文。
 - 工具结果是知识库 API 的原样 JSON（`data.result` 解包后），字段含义由技能正文向模型说明。
 - 客户端工具（`list_client_documents` / `get_client_document`）是**技能级软隔离**：dsh 的工具注册表没有"按场景隐藏工具"的机制（`restrict` 需要 `agent.ctx`，插件侧拿不到），靠 `miliastra-knowledge-lua` 技能指引调用；要彻底不注册可设 `clientTools: false`。
-- 依赖：`@deepseek-ai/dsh-tools` 与 `@deepseek-ai/dsh-skill` 的 peer 范围是 `^0.1.0-rc.6 || ^0.2.0-rc.1`，同时覆盖 0.1 与 0.2 两条线（Harness 会拿运行时版本逐条比对 `@deepseek-ai/dsh-*` peer，范围不合就直接拒绝安装）；`@deepseek-ai/cordis`（`^4.0.1`）与 `@deepseek-ai/schemastery`（`^3.18.1`）同样是 peerDependency，由宿主 dsh 在运行时提供。devDependencies 仍停在 `0.1.0-rc.6` 线，源码刻意不引用两条线之间被搬家的类型再导出（如 `JsonValue`），因此两条编译基线都能通过类型检查。
+- 依赖：`engines.dsh` 与 `@deepseek-ai/dsh-tools`、`@deepseek-ai/dsh-skill` 的 peer 范围同步声明为 `^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.3.0-alpha.1`，同时覆盖 0.1 / 0.2 / 0.3 三条线（0.2.1+ 优先按 `engines.dsh` 校验，旧版回退逐条比对 `@deepseek-ai/dsh-*` peers）；`@deepseek-ai/cordis`（`^4.0.1`）与 `@deepseek-ai/schemastery`（`^3.18.1`）同样是 peerDependency，由宿主 dsh 在运行时提供。6 个工具均标记 `host: 'independent'`，在 0.3+ 切换远端执行宿主（如 SSH）时仍可正常调用。devDependencies 仍停在 `0.1.0-rc.6` 线，源码刻意不引用跨版本被搬家的类型再导出（如 `JsonValue`），因此多条编译基线都能通过类型检查。
 
 ## 上游与贡献
 

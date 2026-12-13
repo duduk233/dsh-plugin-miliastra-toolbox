@@ -24,8 +24,8 @@ interface SkillApiEnvelope {
  *
  * Declared here rather than imported: the harness type lives in
  * `@deepseek-ai/dsh-tools` on the 0.1 line but moved to
- * `@deepseek-ai/dsh-util-values` in 0.2, and no single import path covers both.
- * A structural copy keeps this source compiling against either baseline.
+ * `@deepseek-ai/dsh-util-values` in 0.2+, and no single import path covers all lines.
+ * A structural copy keeps this source compiling against every baseline.
  */
 export type SkillApiJson = null | boolean | number | string | SkillApiJson[] | { [key: string]: SkillApiJson }
 

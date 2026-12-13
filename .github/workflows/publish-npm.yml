@@ -1,0 +1,91 @@
+name: Publish to npm
+
+# 两种触发方式：
+#   1. 推送 v*.*.* tag → 通过 npm Trusted Publishing (OIDC) 正式发布（tag 必须与 package.json version 一致）
+#   2. 手动 dispatch    → 默认 dry-run 打包校验，可显式关闭 dry_run 触发 OIDC 发布
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 只做打包校验，不真正发布
+        type: boolean
+        default: true
+
+concurrency:
+  group: publish-npm-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to npmjs (OIDC)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # npm Trusted Publishing (OIDC) 与 --provenance 必需权限
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      # 注意：走纯 OIDC 时不要在 setup-node 中设置 registry-url，
+      # 否则会向 .npmrc 写入空的 _authToken 占位符干扰 OIDC 交换。
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # npm Trusted Publishing 要求 npm >= 11.5.1
+      - name: Upgrade npm for Trusted Publishing
+        run: npm install --global npm@11 && npm --version
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify tag matches package.json version
+        if: github.event_name == 'push'
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "$tag" != "$pkg" ]; then
+            echo "::error::tag v$tag 与 package.json 的 version $pkg 不一致"
+            exit 1
+          fi
+          echo "版本校验通过：$pkg"
+
+      - name: Build
+        run: pnpm build
+
+      # 本仓库将 lib/index.js 随源码提交，防止改动 src/ 后忘记重建
+      - name: Verify lib/index.js is up to date
+        run: |
+          if ! git diff --quiet -- lib; then
+            echo "::error::lib/index.js 与 src/ 不同步——请在本地运行 pnpm build 并提交新的 lib/index.js"
+            git --no-pager diff --stat -- lib
+            exit 1
+          fi
+
+      - name: Publish via npm OIDC Trusted Publishing
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+        run: |
+          set -euo pipefail
+          pkg="$(node -p "require('./package.json').version")"
+          args=(--access public)
+          if [[ "$pkg" == *-* ]]; then
+            args+=(--tag next)
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          else
+            args+=(--provenance)
+          fi
+          npm publish "${args[@]}"

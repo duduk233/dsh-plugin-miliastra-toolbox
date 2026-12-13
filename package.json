@@ -6,6 +6,10 @@
   "private": false,
   "type": "module",
   "main": "lib/index.js",
+  "engines": {
+    "node": ">=22.19",
+    "dsh": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.3.0-alpha.1"
+  },
   "files": [
     "lib",
     "src",
@@ -14,12 +18,34 @@
     "cordis.yml",
     "README.md"
   ],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "cordis",
+    "miliastra",
+    "千星沙箱",
+    "千星奇域",
+    "genshin",
+    "ugc",
+    "rag",
+    "agent-skill"
+  ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/1475505/dsh-plugin-miliastra-toolbox.git"
+    "url": "git+https://github.com/duduk233/dsh-plugin-miliastra-toolbox.git"
+  },
+  "homepage": "https://github.com/duduk233/dsh-plugin-miliastra-toolbox#readme",
+  "bugs": {
+    "url": "https://github.com/duduk233/dsh-plugin-miliastra-toolbox/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
-    "build": "tsdown"
+    "build": "tsdown",
+    "prepublishOnly": "npm run build"
   },
   "devDependencies": {
     "tsdown": "0.22.14",
@@ -29,8 +55,8 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
-    "@deepseek-ai/dsh-skill": "^0.1.0-rc.6 || ^0.2.0-rc.1",
-    "@deepseek-ai/dsh-tools": "^0.1.0-rc.6 || ^0.2.0-rc.1",
+    "@deepseek-ai/dsh-skill": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-tools": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.3.0-alpha.1",
     "@deepseek-ai/schemastery": "^3.18.1"
   },
   "dsh": {
