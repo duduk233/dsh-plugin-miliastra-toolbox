@@ -1,6 +1,6 @@
 # 千星奇域客户端脚本（lua）知识库查询
 
-仅覆盖千星奇域 **2D + lua 脚本游戏制作**（客户端 UI 编程）语料：客户端控件与客户端脚本文档，共 10 篇。
+仅覆盖千星奇域 **2D + lua 脚本游戏制作**（客户端 UI 编程）语料：客户端控件与客户端脚本文档。
 
 服务端节点图、玩法逻辑、系统配置与排障问题不用本技能，改用 `miliastra-knowledge`。
 
@@ -8,7 +8,7 @@
 
 知识库通过 2 个工具提供：`list_client_documents`、`get_client_document`。
 
-- **有同名原生工具（插件模式）**：直接调用工具，参数与返回字段以工具 schema 为准；工具返回的就是知识库 API 的 JSON 结果（`data.result`），无需自行发起 HTTP 请求。
+- **插件模式**：直接调用原生工具，无需 curl。结果已解包为 `data.result`。紧凑显示可能省略与列表长度相同的 `total`，此时按 `documents` 长度计数。
 - **无工具环境（纯 Skill/curl 模式）**：通过 HTTP Skill API 调用，JSON 请求体：
 
   ```
@@ -31,11 +31,11 @@
 | `list_client_documents` | 按关键词列出客户端控件/脚本文档标题（不含正文）；不知道精确文档名时先看有哪些 |
 | `get_client_document` | 按标题获取客户端控件/脚本文档全文；支持模糊匹配与批量获取 |
 
-客户端语料仅 10 篇，结构化工具即可覆盖，**不提供也不需要使用 `rag_search`**。
+客户端文档通过以下工具查询，**不使用 `rag_search`**。
 
 ## 怎么选工具
 
-1. **不确定文档名 / 想浏览有哪些客户端文档** → `list_client_documents(keywords=[关键词])`（不传 `keywords` 列出全部 10 篇）
+1. **不确定文档名** → 先用 `list_client_documents(keywords=[关键词])` 筛选标题，仅在需要完整目录时省略 `keywords` 或传 `[]`
 2. **已知控件/文档名，要完整内容** → `get_client_document(["控件名"])`
 
 **批量原则：多个独立查询合并为一次调用**（两个工具均支持列表入参），不要拆成多轮单条调用，也不要重复相同调用。
@@ -62,7 +62,7 @@ get_client_document(["客户端控件容器"]) → list_client_documents(["控�
 - `get_client_document` 返回 `status="not_found"` → 先 `list_client_documents` 找候选标题再重查
 - `get_client_document` 返回 `status="too_many"` → 用更精确的关键词重查
 - `list_client_documents` 无结果 → 换更短/更通用的关键词（如「控件」「脚本」「API」）
-- 工具调用报错（HTTP 错误、超时等）→ 换等价关键词重试一次；仍失败则明确告知用户知识库不可用
+- 原生工具已对临时网络故障自动重试一次。若仍报网络错误或超时，告知用户本次查询失败，不要更换关键词重复请求。
 
 ## 输出规范
 

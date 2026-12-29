@@ -1,9 +1,9 @@
 # dsh-plugin-miliastra-toolbox
 
-在 DeepSeek Harness 里直接问[千星沙箱](https://ugc.070077.xyz)（原神千星奇域 UGC 编辑器）的问题：节点用法与参数、官方指南 / 教程 / FAQ、玩法排障。覆盖 300+ 篇官方文档，另含 10 篇客户端控件与客户端脚本（lua）文档。
+在 DeepSeek Harness 里直接问[千星沙箱](https://ugc.070077.xyz)（原神千星奇域 UGC 编辑器）的问题：节点用法与参数、官方指南 / 教程 / FAQ、玩法排障、客户端控件与客户端脚本（Lua）。
 
 ```sh
-dsh plugin --profile web add github:1475505/dsh-plugin-miliastra-toolbox
+dsh plugin --profile web add dsh-plugin-miliastra-toolbox
 dsh web
 ```
 
@@ -24,8 +24,8 @@ dsh web
 
 ### 前置条件
 
-- 已安装 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（`0.1.0-rc.6`–`0.2.0` 需 Node 22.19+；`0.3.0` 起需 Node 24.22.3+ / 26.13.1+）
-- Harness 版本落在支持区间内：`0.1.0-rc.6` 起，覆盖 `0.1.x` / `0.2.x` / `0.3.x`（由 `engines.dsh` 与 `peerDependencies` 声明）。区间外的版本 `dsh plugin add` 会判定「不兼容」并**直接拒绝安装**（可用 `dsh plugin --profile <name> allow-version <pkg>@<ver> --dsh-version <ver> --accept-risk` 逐版本强制放行）
+- 已安装 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)。`0.4.0-rc.2` 要求 Node.js `^24.22.3 || >=26.13.1`（不含 Node 25）。
+- 插件保留对 `0.1.x` / `0.2.x` / `0.3.x` 的支持，`0.4.x` 从 `0.4.0-rc.2` 起支持。具体范围见 `package.json` 的 `engines.dsh` 和 `peerDependencies`；区间外的版本可能被 `dsh plugin add` 拒绝。
 - 能访问知识库 `https://ugc.070077.xyz`
 
 ### 方式一：装成插件（推荐）
@@ -33,8 +33,11 @@ dsh web
 一条命令写进 profile，之后每次启动自动生效：
 
 ```sh
-# 从本仓库安装（建议固定 commit：#<sha>）
-dsh plugin --profile web add github:1475505/dsh-plugin-miliastra-toolbox
+# 从 npm 安装或升级到最新版
+dsh plugin --profile web add dsh-plugin-miliastra-toolbox@latest
+
+# 从 GitHub 安装指定版本
+dsh plugin --profile web add github:duduk233/dsh-plugin-miliastra-toolbox#v0.3.0
 
 # 本地路径（开发调试时）
 dsh plugin --profile web add /path/to/dsh-plugin-miliastra-toolbox
@@ -97,19 +100,21 @@ dsh --profile headless --patch /path/to/dsh-plugin-miliastra-toolbox/cordis.yml 
 
 `clientTools: false` 适合只做服务端玩法、完全不需要 lua 文档的场景——这 2 个工具会彻底不注册。
 
+遇到连接中断等临时网络故障或 HTTP 502、503、504 时，插件等待 250 毫秒后自动重试一次。两次请求共用 `timeoutMs` 预算，取消或超时后停止。参数错误和 API 业务错误不会触发重试。
+
 ## 常见问题
 
 **查节点查不到，但文档里明明有？**
 `get_node_info` 只索引**节点图节点**；编辑器**组件**和概念 / 功能章节不在其中（例如「投射运动器」是组件）。这类内容用 `get_document` 或 `list_documents`。
 
 **`get_document` 只返回了一串标题？**
-单个关键词命中超过 5 篇时会返回 `status: too_many` 和标题列表，换更精确的关键词重查即可。
+单个关键词命中过多时会返回 `status: too_many` 和标题列表，换更精确的关键词重查即可。
 
 **`list_client_documents` 一直返回空？**
-它读的是服务端 `knowledge/Miliastra-knowledge/client/` 目录（10 篇）。这个目录如果没同步到部署环境就会恒空——属于部署问题，不是你的用法问题，见 [#2](https://github.com/1475505/dsh-plugin-miliastra-toolbox/issues/2)。
+先省略 `keywords` 或传入 `[]` 查看全部客户端文档。若仍为空，请检查服务端是否同步了 `knowledge/Miliastra-knowledge/client/` 目录，见 [#2](https://github.com/duduk233/dsh-plugin-miliastra-toolbox/issues/2)。
 
 **答案里有重复条目或标题末尾带 `\`？**
-上游知识库的数据质量问题（同一节点挂在多个章节下会重复返回），已记录在 [#2](https://github.com/1475505/dsh-plugin-miliastra-toolbox/issues/2)。插件按设计原样透传 API 返回，不在客户端侧改写。
+同一节点可能出现在多个章节。插件保留各条匹配记录及其来源，见 [#2](https://github.com/duduk233/dsh-plugin-miliastra-toolbox/issues/2)。
 
 ## 进阶：不装插件，只用技能
 
@@ -152,6 +157,7 @@ dsh --profile headless --patch /path/to/dsh-plugin-miliastra-toolbox/cordis.yml 
 
 ```sh
 pnpm build    # tsdown：src/ → lib/index.js
+pnpm test     # 重新构建并运行离线测试，无需连接知识库
 ```
 
 入口必须是构建产物 `lib/index.js`：宿主 dsh 用 Node 直接 `import` 插件包，而 Node 对 `node_modules` 下的 `.ts` 文件禁用类型剥离（`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`），所以不能把 `main` 指回 `src/index.ts`。**改动 `src/` 后请务必运行 `pnpm build` 并提交新的 `lib/index.js`**，否则发布产物与源码不一致。这条约定在发布链路上是硬约束：`prepublishOnly` 会自动重新构建，CI 也会校验 `lib/index.js` 与 `src/` 是否同步。
@@ -174,7 +180,7 @@ npm publish --access public
 `prepublishOnly` 会自动跑 `pnpm build`，不必先手动构建；仍建议先看一眼打包内容：
 
 ```sh
-npm publish --dry-run --access public   # 当前为 11 个文件、约 17 kB
+npm publish --dry-run --access public
 ```
 
 #### 后续发布：本地或 CI 均可
@@ -237,15 +243,15 @@ dsh-plugin-miliastra-toolbox/
 ### 其它约定
 
 - 工具名未加前缀，与上游 SKILL.md 保持一致；与其他插件重名时需要改名并同步两个技能正文。
-- 工具结果是知识库 API 的原样 JSON（`data.result` 解包后），字段含义由技能正文向模型说明。
+- 工具保留原始 `data.result`。展示给模型的文本使用紧凑 JSON，省略与 `title` 相同的 `main_title` / `h1_title`，以及与对应数组长度相同的 `total` / `total_results`。正文、来源和不同于列表长度的总数均保留。
 - 客户端工具（`list_client_documents` / `get_client_document`）是**技能级软隔离**：dsh 的工具注册表没有"按场景隐藏工具"的机制（`restrict` 需要 `agent.ctx`，插件侧拿不到），靠 `miliastra-knowledge-lua` 技能指引调用；要彻底不注册可设 `clientTools: false`。
-- 依赖：`engines.dsh` 与 `@deepseek-ai/dsh-tools`、`@deepseek-ai/dsh-skill` 的 peer 范围同步声明为 `^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.3.0-alpha.1`，同时覆盖 0.1 / 0.2 / 0.3 三条线（0.2.1+ 优先按 `engines.dsh` 校验，旧版回退逐条比对 `@deepseek-ai/dsh-*` peers）；`@deepseek-ai/cordis`（`^4.0.1`）与 `@deepseek-ai/schemastery`（`^3.18.1`）同样是 peerDependency，由宿主 dsh 在运行时提供。6 个工具均标记 `host: 'independent'`，在 0.3+ 切换远端执行宿主（如 SSH）时仍可正常调用。devDependencies 仍停在 `0.1.0-rc.6` 线，源码刻意不引用跨版本被搬家的类型再导出（如 `JsonValue`），因此多条编译基线都能通过类型检查。
+- 依赖：`engines.dsh` 与 `@deepseek-ai/dsh-tools`、`@deepseek-ai/dsh-skill` 的 peer 范围保持同步（0.2.1+ 优先按 `engines.dsh` 校验，旧版回退逐条比对 `@deepseek-ai/dsh-*` peers）。`@deepseek-ai/cordis` 和 `@deepseek-ai/schemastery` 同样由宿主 dsh 在运行时提供。6 个工具均标记 `host: 'independent'`，在 0.3+ 切换远端执行宿主（如 SSH）时仍可正常调用。开发依赖保留 `0.1.0-rc.6` 基线。
 
 ## 上游与贡献
 
-知识工具由 [Miliastra-toolbox](https://github.com/1475505/Miliastra-toolbox) 维护，本插件只是消费方，**不拥有知识库**——内容问题（抓取遗漏、噪声、重复）请提到上游仓库或本仓库的 [issue](https://github.com/1475505/dsh-plugin-miliastra-toolbox/issues)。
+知识库由 [Miliastra-toolbox](https://github.com/1475505/Miliastra-toolbox) 维护。内容问题（抓取遗漏、噪声、重复）可反馈给上游；插件问题请提交 [issue](https://github.com/duduk233/dsh-plugin-miliastra-toolbox/issues)。
 
 - 节点说明、官方指南 / 教程 / FAQ 与社区经验由该仓库的 `knowledge/` 管线构建（爬虫抓取原始文档、`process_docs.py` 派生结构化索引）。
-- 客户端控件 / 客户端脚本文档（`knowledge/Miliastra-knowledge/client/`，10 篇）同样由该仓库维护，插件通过 Skill API 的 `list_client_documents` / `get_client_document` 两个仅对外端点消费。
+- 客户端控件 / 客户端脚本文档（`knowledge/Miliastra-knowledge/client/`）同样由该仓库维护，插件通过 Skill API 的 `list_client_documents` / `get_client_document` 两个仅对外端点消费。
 
 **知识库 API 端点**：https://ugc.070077.xyz

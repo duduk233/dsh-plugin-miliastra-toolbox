@@ -1,12 +1,12 @@
 # 千星沙箱知识库查询
 
-知识库覆盖：全部节点说明（含归属端与参数）、官方指南、教程、FAQ，共 300+ 篇文档。
+知识库覆盖节点说明（含归属端与参数）、官方指南、教程和 FAQ。
 
 ## 调用方式
 
 知识库通过 4 个工具提供：`get_node_info`、`list_documents`、`get_document`、`rag_search`。
 
-- **有同名原生工具（插件模式）**：直接调用工具，参数与返回字段以工具 schema 为准；工具返回的就是知识库 API 的 JSON 结果（`data.result`），无需自行发起 HTTP 请求。
+- **插件模式**：直接调用原生工具，无需 curl。结果已解包为 `data.result`。紧凑显示可能省略重复标题和可从数组长度推算的总数；缺少 `total` 时按 `documents` 长度计数，缺少 `total_results` 时按 `results` 长度计数。
 - **无工具环境（纯 Skill/curl 模式）**：通过 HTTP Skill API 调用，JSON 请求体：
 
   ```
@@ -38,7 +38,7 @@
 ## 怎么选工具
 
 1. **用户说了具体节点名** → `get_node_info`
-2. **用户说"有没有关于 X 的文档"/不确定文档名** → `list_documents(keywords=[X])` 先看列表（不传 `keywords` 可浏览全部文档）
+2. **用户说“有没有关于 X 的文档”或不确定文档名** → 先用 `list_documents(keywords=[X])` 筛选标题，仅在需要完整目录时省略 `keywords` 或传 `[]`
 3. **已知文档/系统名，要完整内容** → `get_document(["系统名"])`
 4. **用户用自然语言描述功能或问题** → `rag_search`
 5. **查节点后需要看完整配置说明** → 取返回的 `source_doc_title`，再调 `get_document`
@@ -86,7 +86,7 @@ rag_search(["嘲讽和仇恨系统配置", "怪物追击玩家行为"])
 - `get_document` 返回 `status="too_many"` → 用更精确的关键词重查
 - `get_document` 返回 `status="not_found"` → 先 `list_documents` 找候选标题再重查
 - `rag_search` 结果为空或不相关 → 换用领域术语重写 query（如把"怪物追我"改为"仇恨 嘲讽 追击"）
-- 工具调用报错（HTTP 错误、超时等）→ 换等价关键词重试一次；仍失败则明确告知用户知识库不可用
+- 原生工具已对临时网络故障自动重试一次。若仍报网络错误或超时，告知用户本次查询失败，不要更换关键词重复请求。
 
 ## 输出规范
 

@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises'
+
 /**
  * Shared client for the miliastra-knowledge HTTP Skill API.
  *
@@ -29,6 +31,41 @@ interface SkillApiEnvelope {
  */
 export type SkillApiJson = null | boolean | number | string | SkillApiJson[] | { [key: string]: SkillApiJson }
 
+const transientStatus = new Set([502, 503, 504])
+const transientCodes = new Set([
+  'ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ETIMEDOUT', 'EAI_AGAIN',
+  'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT',
+])
+
+function isNetworkFailure(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  const cause = error.cause ?? error
+  if (typeof cause === 'object' && cause && 'code' in cause) {
+    return transientCodes.has(String(cause.code))
+  }
+  return error instanceof TypeError && error.message === 'fetch failed'
+}
+
+// Only the read-only knowledge queries may be replayed. Include body reads:
+// a connection can close after headers have already arrived.
+async function request(url: string, tool: string, init: RequestInit, signal: AbortSignal): Promise<SkillApiEnvelope> {
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted()
+    try {
+      const response = await fetch(url, { ...init, signal })
+      if (response.ok) return await response.json() as SkillApiEnvelope
+      await response.body?.cancel()
+      if (attempt || !transientStatus.has(response.status)) {
+        throw new Error(`miliastra-knowledge ${tool}: HTTP ${response.status}`)
+      }
+    } catch (error) {
+      if (attempt || signal.aborted || !isNetworkFailure(error)) throw error
+    }
+    await delay(250, undefined, { signal })
+  }
+}
+
 /**
  * Invoke one Skill API tool and unwrap its envelope.
  *
@@ -46,14 +83,11 @@ export async function callSkillApi(
   body: Record<string, unknown>,
   signal: AbortSignal,
 ): Promise<SkillApiJson> {
-  const response = await fetch(`${client.baseUrl}/api/v1/skills/miliastra-knowledge/tools/${tool}`, {
+  const envelope = await request(`${client.baseUrl}/api/v1/skills/miliastra-knowledge/tools/${tool}`, tool, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(body),
-    signal,
-  })
-  if (!response.ok) throw new Error(`miliastra-knowledge ${tool}: HTTP ${response.status}`)
-  const envelope = (await response.json()) as SkillApiEnvelope
+  }, signal)
   if (!envelope.success) {
     const detail = typeof envelope.error === 'string' ? envelope.error : JSON.stringify(envelope.error)
     throw new Error(`miliastra-knowledge ${tool}: ${detail ?? 'request rejected'}`)
